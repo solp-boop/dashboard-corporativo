@@ -59,7 +59,7 @@ def _agrupar(fecha: pd.Series, today: pd.Timestamp, meses: int) -> pd.Series:
 def base(res: pd.DataFrame | None, planif: pd.DataFrame | None, hist: pd.DataFrame | None) -> pd.DataFrame:
     """Una fila por línea de Planif: fuente, SO, embarque, etd, eta, contenedores, m³, FOB, estructura y medio."""
     cols = ["fuente", "id", "embarque", "etd", "eta", "contenedores", "m3", "fob", "estructura", "medio", "proveedor",
-            "etd_ok", "destino"]
+            "etd_ok", "destino", "instruccion"]
     if planif is None or planif.empty:
         return pd.DataFrame(columns=cols)
     p = planif
@@ -85,6 +85,9 @@ def base(res: pd.DataFrame | None, planif: pd.DataFrame | None, hist: pd.DataFra
         "estructura": p["estructura"].to_numpy(), "medio": np.where(mar, "Marítimo", "Otro"),
         "proveedor": p["proveedor"].to_numpy() if "proveedor" in p else None,
         "destino": p["destino"].to_numpy() if "destino" in p else None,
+        # Instruida = «Fecha de Instruccion» con fecha; «SIN INSTRUCCION», vacío u otro texto = sin instruir.
+        "instruccion": np.where(p["estado_instruccion"].eq("Instruida").to_numpy() if "estado_instruccion" in p
+                                else np.zeros(len(p), bool), "Instruido", "Sin instruir"),
     })
     # Estructura: si Planif no la tiene, la del embarque en Reservas.
     d["estructura"] = d["estructura"].where(d["estructura"].notna(), d["_k"].map(est_res))
@@ -114,6 +117,8 @@ def _fila(g: pd.DataFrame) -> dict:
         "contenedores": float(rv["contenedores"].sum()),
         "contenedores_est": float(g.loc[g["fuente"] == "Por reservar", "contenedores"].sum()),
         "m3": m3, "fob": float(g["fob"].sum()),
+        "m3_instruido": float(g.loc[g["instruccion"] == "Instruido", "m3"].sum()),
+        "m3_sin_instruir": float(g.loc[g["instruccion"] == "Sin instruir", "m3"].sum()),
         "pct_mono": float(est.loc[est["estructura"] == "Monoproveedor", "m3"].sum() / m3_est) if m3_est else np.nan,
         "pct_cons": float(est.loc[est["estructura"] == "Consolidado", "m3"].sum() / m3_est) if m3_est else np.nan,
     }
@@ -210,3 +215,13 @@ def etiqueta_semana(p: pd.Timestamp, today: pd.Timestamp) -> str:
         return especiales[p]
     actual = p == (today - pd.Timedelta(days=today.weekday())).normalize()
     return f"Sem {p:%d/%m} – {p + pd.Timedelta(days=6):%d/%m}" + ("*" if actual else "")
+
+
+def por_instruccion(d: pd.DataFrame, today: pd.Timestamp, meses: int = 6, fecha: str = "etd") -> pd.DataFrame:
+    """Por mes de `fecha` e instrucción (Instruido / Sin instruir): m³, contenedores y FOB."""
+    if d.empty:
+        return pd.DataFrame(columns=["mes", "instruccion", "contenedores", "m3", "fob"])
+    x = d.assign(mes=_agrupar(d[fecha], today, meses))
+    g = x.groupby(["mes", "instruccion"]).agg(contenedores=("contenedores", "sum"), m3=("m3", "sum"),
+                                              fob=("fob", "sum"))
+    return g.reset_index()

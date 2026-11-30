@@ -909,6 +909,29 @@ def render_proyeccion(bundle, filters) -> None:
                 f"Anterior: {fecha_lbl} de meses pasados, todavía en Planif cargas · * mes en curso")
     charts.show(fig, key="proy_mes")
 
+    # M³ por mes: instruido («Fecha de Instruccion» con fecha) vs sin instruir.
+    gi = pr.por_instruccion(d, t, fecha=fecha)
+    m3_mes = gi.groupby("mes")["m3"].sum()
+    meses_i = sorted(m3_mes[m3_mes.round(0) > 0].index)
+    labels_i = [pr.etiqueta(m, t) for m in meses_i]
+    fig_i = go.Figure()
+    for estado, color in {"Instruido": settings.SERIES[0], "Sin instruir": settings.SERIES_OTHER}.items():
+        s = gi[gi["instruccion"] == estado].set_index("mes")["m3"].reindex(meses_i).fillna(0)
+        if s.sum() == 0:
+            continue
+        fig_i.add_bar(x=labels_i, y=s.values, name=estado, marker=dict(color=color, cornerradius=3),
+                      hovertemplate=f"%{{x}} · {estado}: %{{y:,.0f}} m³<extra></extra>")
+    tot_i = m3_mes.reindex(meses_i)
+    fig_i.add_scatter(x=labels_i, y=tot_i.values, mode="text", showlegend=False, hoverinfo="skip",
+                      text=[fmt.fmt_int(v) for v in tot_i.values], textposition="top center",
+                      textfont=dict(size=11, color=settings.COLORS["slate"]))
+    fig_i.update_layout(barmode="stack")
+    charts.theme(fig_i, height=340, y_title="m³")
+    chart_title(f"M³ por mes de {fecha_lbl}, instruido y sin instruir",
+                "Instruido: la SO tiene «Fecha de Instruccion» en Planif cargas · sin instruir: «SIN INSTRUCCION» "
+                "o vacío")
+    charts.show(fig_i, key="proy_instr")
+
     with st.expander("Ver en tabla"):
         show = tab.copy()
         show["mes_txt"] = ["Total" if pd.isna(m) else pr.etiqueta(m, t, larga=True) for m in show["mes"]]
@@ -918,6 +941,7 @@ def render_proyeccion(bundle, filters) -> None:
             ColSpec("mes_txt", f"Mes {fecha_lbl}", width="medium"), ColSpec("so", "SO", "int"),
             ColSpec("so_por_reservar", "SO por reservar", "int"),
             ColSpec("contenedores_total", "Contenedores", "int"), ColSpec("m3", "M3", "num"),
+            ColSpec("m3_instruido", "M3 instruido", "num"), ColSpec("m3_sin_instruir", "M3 sin instruir", "num"),
             ColSpec("fob", "FOB (USD)", "usd"), ColSpec("pct_mono", "% Mono", "pct"),
             ColSpec("pct_cons", "% Consolidado", "pct"),
         ], key="proyeccion", filename=f"proyeccion_{t:%Y%m%d}", search=False, row_styles=styles,
