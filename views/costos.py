@@ -1018,16 +1018,22 @@ def _cotizaciones_cuadro(bundle, h, t, dias) -> None:
     from utils import negociar
     cot = bundle.get("cotizaciones")
     section("Cotizaciones: ruta × agente",
-            "Tarifas de «Cotizaciones Maritimos Negociado» (destino Argentina) para las rutas que usamos en los "
-            f"últimos {dias} días. La mejor tarifa es la menor. Verde = la menor de la ruta; ● = el agente con el que más "
-            "embarcamos esa ruta. Agentes ordenados de la mejor alternativa a la última: primero el que, en las rutas "
-            "que cotizó, queda más cerca de la menor tarifa (mediana). Por contenedor, en USD. Este cuadro compara todas las tarifas; la tabla de "
-            "oportunidades, solo las comparables. «Mediana de la ruta» = mediana de la menor tarifa de cada agente; "
-            f"si la menor queda más de {fmt.fmt_pct(settings.COT_MENOR_VS_MEDIANA)} por debajo, se resalta: revisar sus "
-            "condiciones (transbordo, línea, tránsito, días libres) antes de usarla para negociar.")
+            "Tarifas de «Cotizaciones Maritimos Negociado», por destino: Argentina o México (los POD de Manzanillo, "
+            f"Lázaro Cárdenas y Veracruz). Rutas que usamos en los últimos {dias} días hacia ese destino. La mejor "
+            "tarifa es la menor. Verde = la menor de la ruta; ● = el agente con el que más embarcamos esa ruta. Agentes "
+            "ordenados de la mejor alternativa a la última: primero el que, en las rutas que cotizó, queda más cerca de "
+            "la menor tarifa (mediana). Por contenedor, en USD. Este cuadro compara todas las tarifas; la tabla de "
+            "oportunidades, solo las comparables (Argentina). «Mediana de la ruta» = mediana de la menor tarifa de cada "
+            f"agente; si la menor queda más de {fmt.fmt_pct(settings.COT_MENOR_VS_MEDIANA)} por debajo, se resalta: "
+            "revisar sus condiciones (transbordo, línea, tránsito, días libres) antes de usarla para negociar.")
     with guard("Cotizaciones"):
-        cur = negociar.periodo(cot, t, "curso")
-        prox = negociar.periodo(cot, t, "proxima")
+        c1, c2 = st.columns([1, 2])
+        destino = c1.segmented_control("Destino", ["Argentina", "México"], default="Argentina",
+                                       key="co_cot_destino", label_visibility="collapsed") or "Argentina"
+        cur = negociar.periodo(cot, t, "curso", destino)
+        prox = negociar.periodo(cot, t, "proxima", destino)
+        ult = negociar.periodo(cot, t, "anterior", destino)
+
         def rango(c) -> str:
             # Una tarifa puede venir sin «Validez hasta» (NaT): no hay que formatear esa fecha.
             if not len(c):
@@ -1037,16 +1043,26 @@ def _cotizaciones_cuadro(bundle, h, t, dias) -> None:
                 return "sin fecha"
             return f"{d:%d/%m} – {h_:%d/%m}" if pd.notna(h_) else f"desde {d:%d/%m}"
         opciones = {"curso": f"En curso ({rango(cur)})", "proxima": f"Próximas ({rango(prox)})"}
-        cual = st.segmented_control("Período", list(opciones), default="curso", format_func=opciones.get,
-                                    key="co_cot_periodo", label_visibility="collapsed") or "curso"
-        todas = st.toggle("Ver también rutas que no usamos", value=False, key="co_cot_todas")
-        m, agentes = negociar.matriz(h, cot, t, cual, dias, solo_nuestras=not todas)
+        if not len(cur) and len(ult):
+            # Sin tarifas vigentes hoy (pasa con México, que se cotiza menos seguido): la última tanda cargada.
+            opciones["anterior"] = f"Última cargada ({rango(ult)})"
+        defecto = "curso" if len(cur) or not len(ult) else "anterior"
+        cual = c2.segmented_control("Período", list(opciones), default=defecto, format_func=opciones.get,
+                                    key=f"co_cot_periodo_{destino}", label_visibility="collapsed") or defecto
+        todas = st.toggle("Ver también rutas que no usamos", value=False, key=f"co_cot_todas_{destino}")
+        m, agentes = negociar.matriz(h, cot, t, cual, dias, solo_nuestras=not todas, destino=destino)
         if m.empty:
-            empty("Todavía no hay cotizaciones cargadas para las próximas quincenas." if cual == "proxima" else
-                  "No hay cotizaciones vigentes para nuestras rutas.")
+            if cual == "proxima":
+                empty(f"Todavía no hay cotizaciones a {destino} cargadas para las próximas quincenas.")
+            elif len(negociar.periodo(cot, t, cual, destino)) and not todas:
+                empty(f"Hay tarifas a {destino}, pero no para rutas que usamos en los últimos {dias} días. "
+                      "Activá «Ver también rutas que no usamos» para verlas.")
+            else:
+                empty(f"No hay cotizaciones a {destino} para este período.")
             return
         var = m["var"].median()
-        st.caption(f"{fmt.fmt_int(len(negociar.periodo(cot, t, cual)))} tarifas de {fmt.fmt_int(len(agentes))} agentes"
+        st.caption(f"{destino} · {fmt.fmt_int(len(negociar.periodo(cot, t, cual, destino)))} tarifas de "
+                   f"{fmt.fmt_int(len(agentes))} agentes"
                    + (f" · la menor tarifa de cada ruta {'subió' if var > 0 else 'bajó'} {fmt.fmt_pct(abs(var))} "
                       "(mediana) contra el período anterior" if var == var else ""))
         sla_view.cotizaciones_matrix(m, agentes)
@@ -1058,7 +1074,7 @@ def _cotizaciones_cuadro(bundle, h, t, dias) -> None:
                          ColSpec("menor_vs_mediana", "Menor vs mediana", "pct"),
                          ColSpec("menor_linea", "Línea"), ColSpec("var", "vs anterior", "pct"),
                          ColSpec("negociar", "Con quién negociar")],
-                      key=f"co_cot_{cual}", filename=f"cotizaciones_{cual}_{t:%Y%m%d}",
+                      key=f"co_cot_{destino}_{cual}", filename=f"cotizaciones_{destino.lower()}_{cual}_{t:%Y%m%d}",
                       label="Descargar cuadro")
 
 
