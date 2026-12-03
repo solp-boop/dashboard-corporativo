@@ -39,8 +39,13 @@ def _fila(v0: pd.Series, v1: pd.Series) -> dict:
             "act": m1, "n_act": int(len(v1)), "var": var, "estado": _estado(var, len(v0), len(v1))}
 
 
-def vs_anio_anterior(d: pd.DataFrame, today: pd.Timestamp, fecha: str = "etd", valor: str = "valor") -> dict:
+def vs_anio_anterior(d: pd.DataFrame, today: pd.Timestamp, fecha: str = "etd", valor: str = "valor",
+                     oficial: bool = False) -> dict:
     """d = una fila por unidad con `fecha`, `valor` (días) y `estructura`.
+
+    oficial=True (time to market): el acumulado del Total se calcula como Gobernanza de datos, promedio de las
+    medianas de cada mes ponderado por la cantidad de casos del mes (ene → último mes cerrado), y no como la
+    mediana de todo el tramo. Así el número del año es el mismo que el del indicador oficial.
 
     Devuelve {"mensual": filas (estructura, mes 1..mes actual), "acumulado": una fila por estructura,
               "total": variación ponderada, "meses": (primer, último mes cerrado), "anio": año}."""
@@ -72,6 +77,8 @@ def vs_anio_anterior(d: pd.DataFrame, today: pd.Timestamp, fecha: str = "etd", v
             acum.append({"estructura": e, **_fila(v0, v1)})
     mensual = pd.DataFrame(rows, columns=["estructura", "mes", "en_curso", "ant", "n_ant", "objetivo", "act", "n_act",
                                           "var", "estado"])
+    if oficial and acum:
+        acum = [a for a in acum if a["estructura"] != TOTAL] + [_ponderado_mensual(mensual, ult)]
     acumulado = pd.DataFrame(acum, columns=["estructura", "ant", "n_ant", "objetivo", "act", "n_act", "var", "estado"])
     ok = acumulado[acumulado["estructura"].isin(ESTRUCTURAS)].dropna(subset=["var"])
     # Una estructura con muestra chica (menos de OBJ_MIN_N casos en algún año) no entra al total: con 1 caso
@@ -80,9 +87,23 @@ def vs_anio_anterior(d: pd.DataFrame, today: pd.Timestamp, fecha: str = "etd", v
     total = float((ok["var"] * ok["n_act"]).sum() / ok["n_act"].sum()) if len(ok) else np.nan
     n0 = int(acumulado.loc[acumulado["estructura"].isin(ESTRUCTURAS), "n_ant"].sum()) if len(acumulado) else 0
     n1 = int(ok["n_act"].sum()) if len(ok) else 0
-    return {"mensual": mensual, "acumulado": acumulado, "anio": y, "ult_mes": ult,
+    return {"mensual": mensual, "acumulado": acumulado, "anio": y, "ult_mes": ult, "oficial": oficial,
             "total": {"var": total, "n_act": n1, "n_ant": n0, "estado": _estado(total, n0, n1),
                       "pesos": dict(zip(ok["estructura"], ok["n_act"] / n1)) if n1 else {}}}
+
+
+def _ponderado_mensual(mensual: pd.DataFrame, ult: int) -> dict:
+    """Acumulado del Total como lo calcula Gobernanza: Σ(mediana del mes × casos del mes) / Σ casos, para cada año,
+    sobre los meses cerrados (1..ult) que tienen casos en los dos años."""
+    t = mensual[(mensual["estructura"] == TOTAL) & (mensual["mes"] <= ult)]
+    t = t[(t["n_ant"] > 0) & (t["n_act"] > 0)].dropna(subset=["ant", "act"])
+    n0, n1 = int(t["n_ant"].sum()), int(t["n_act"].sum())
+    m0 = float((t["ant"] * t["n_ant"]).sum() / n0) if n0 else np.nan
+    m1 = float((t["act"] * t["n_act"]).sum() / n1) if n1 else np.nan
+    var = m1 / m0 - 1 if m0 == m0 and m0 and m1 == m1 else np.nan
+    return {"estructura": TOTAL, "ant": m0, "n_ant": n0,
+            "objetivo": m0 * (1 - settings.REDUCCION_OBJETIVO) if m0 == m0 else np.nan,
+            "act": m1, "n_act": n1, "var": var, "estado": _estado(var, n0, n1)}
 
 
 def objetivo_por_fila(d: pd.DataFrame, res: dict, fecha: str = "etd") -> pd.Series:

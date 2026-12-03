@@ -144,10 +144,15 @@ def time_to_market(res: dict) -> Indicador:
     obj = settings.REDUCCION_OBJETIVO
     y = res["anio"]
     ayuda = ("Mediana de días de consolidación por línea de SO, con las reglas del indicador oficial (solo "
-             f"marítimas, sin muestras, repuestos, DJI Baynal ni RC Online), monoproveedor y consolidado contra el mismo mes de {y - 1}. El total pondera las dos por el "
-             f"volumen de {y}. Objetivo: bajar un {fmt.fmt_pct(obj)}. El objetivo se mide solo en marítimo: el aéreo "
+             f"marítimas, sin muestras, repuestos, DJI Baynal ni RC Online), contra el mismo mes de {y - 1}. El total del año se calcula igual que "
+             f"Gobernanza: promedio de las medianas de cada mes, ponderado por la cantidad de SO. Objetivo: bajar un {fmt.fmt_pct(obj)}. El objetivo se mide solo en marítimo: el aéreo "
              f"{y - 1} no es comparable (sin fin de producción real; muestras y repuestos sin marcar hasta octubre).")
     t = res["total"]
+    if res.get("oficial"):              # el total del año como Gobernanza (promedio ponderado de medianas mensuales)
+        ac0 = res["acumulado"].set_index("estructura")
+        if "Total" in ac0.index:
+            r = ac0.loc["Total"]
+            t = {"var": r["var"], "estado": r["estado"]}
     if t["var"] != t["var"]:
         return Indicador("Time to market", "—", ayuda=ayuda, destino="sla?vista=ttm")
     ac = res["acumulado"].set_index("estructura")

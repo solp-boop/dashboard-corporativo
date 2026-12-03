@@ -654,15 +654,16 @@ def _time_to_market(bundle, filters, ventana) -> None:
         return
     sel, nombre = productos.seleccion(du, grupo, "Marítimo")
     sub_g = sel[sel[grupo].fillna(False).astype(bool)] if grupo in sel else sel
-    res = objetivo.vs_anio_anterior(productos.por_envio(sub_g), t, "etd", "tiempo")
+    res = objetivo.vs_anio_anterior(productos.por_envio(sub_g), t, "etd", "tiempo", oficial=True)
     section(f"{titulo} · {nombre}",
             "Solo marítimo (FCL). "
             + ("Con «Todos» elegido, el objetivo igual se mide solo sobre las SO marítimas: el aéreo "
                f"{t.year - 1} no es comparable y no tiene objetivo. " if medio == "todos" else "")
             + "Mismas reglas que el indicador oficial (cada línea de SO, «Tiempo de consolidación» de Embarques "
             f"Historicos), contra el mismo mes de {t.year - 1}. «Total · mono + consolidado sin separar» es el indicador "
-            "oficial (incluye las SO sin dato de monoproveedor); mono y consolidado son una apertura extra del "
-            f"dashboard. La tarjeta «Total ponderado» pondera mono y consolidado por el volumen de {t.year}.")
+            "oficial (incluye las SO sin dato de monoproveedor); el número del año se calcula igual que Gobernanza: "
+            "promedio de las medianas de cada mes, ponderado por la cantidad de SO del mes. Mono y consolidado son "
+            "una apertura extra del dashboard.")
     with guard("Objetivo −15 %"):
         sla_view.objetivo_kpis(res, "SO", False)
         sla_view.objetivo_matrix(res, t, False)

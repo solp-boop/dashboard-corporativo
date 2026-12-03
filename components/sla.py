@@ -684,6 +684,22 @@ def objetivo_kpis(res: dict, unidad: str, solo_total: bool = False) -> None:
                          sub=f"mediana {fmt.fmt_num(r['ant'], 1)} → <b>{fmt.fmt_num(r['act'], 1)} d</b> · objetivo "
                              f"{fmt.fmt_num(r['objetivo'], 1)} d · {tramo} · n={fmt.fmt_int(r['n_ant'])} / "
                              f"{fmt.fmt_int(r['n_act'])} {unidad}"))
+    if res.get("oficial"):                       # time to market: el total del año como lo calcula Gobernanza
+        if "Total" in ac.index and ac.loc["Total", "var"] == ac.loc["Total", "var"]:
+            r = ac.loc["Total"]
+            cards.append(KPI(f"Total · objetivo −{fmt.fmt_pct(obj)} · indicador oficial", fmt.fmt_pct(r["var"], signed=True),
+                             status=st_map.get(r["estado"], ""), badge=r["estado"] if r["estado"] in st_map else "",
+                             sub=((f"faltan <b>{fmt.fmt_num((r['var'] + obj) * 100, 1)} pp</b> · "
+                                   if r["var"] > -obj else "")
+                                  + f"{fmt.fmt_num(r['ant'], 1)} → <b>{fmt.fmt_num(r['act'], 1)} d</b> · {tramo} · "
+                                  f"n={fmt.fmt_int(r['n_ant'])} / {fmt.fmt_int(r['n_act'])} {unidad}"),
+                             help="Igual que Gobernanza de datos: la mediana de cada mes, promediada y ponderada por la "
+                                  f"cantidad de {unidad} del mes, en {y - 1} y en {y}. Mono y consolidado son una "
+                                  "apertura extra del dashboard."))
+        else:
+            cards.append(KPI(f"Total · vs {y - 1}", "—", sub=f"Sin datos de {y - 1} para comparar"))
+        kpi_row(cards, columns=3)
+        return
     t = res["total"]
     pesos = " · ".join(f"{'mono' if k == 'Monoproveedor' else 'conso'} {v:.0%}" for k, v in t["pesos"].items())
     cards.append(KPI(f"Total ponderado · objetivo −{fmt.fmt_pct(obj)}",
@@ -747,6 +763,9 @@ def objetivo_matrix(res: dict, today: pd.Timestamp, solo_total: bool = False) ->
     st.markdown("<div class='scorecard compact matriz'><table><thead>" + head1 + head2 + "</thead><tbody>"
                 + "".join(body) + "</tbody></table></div>", unsafe_allow_html=True)
     st.caption(("Aéreo: no se separa en monoproveedor y consolidado. " if solo_total else
+                "«Total · mono + consolidado sin separar» = mediana de todas las SO juntas de cada mes. Su fila "
+                "«Acumulado» es el indicador oficial, calculado como Gobernanza: promedio de las medianas de cada "
+                "mes ponderado por la cantidad de SO del mes. " if res.get("oficial") else
                 "«Total · mono + consolidado sin separar» = mediana de todas las SO juntas (para comparar con la "
                 "planilla); la tarjeta «Total ponderado» de arriba, en cambio, pondera la variación de mono y de "
                 "consolidado. ") +
