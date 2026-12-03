@@ -642,18 +642,30 @@ def _time_to_market(bundle, filters, ventana) -> None:
     with guard("Time to market mes a mes"):
         sla_view.productos_mes_table(productos.mes_a_mes(du, t.year), t, grupo, medio)
 
-    sel, nombre = productos.seleccion(du, grupo, medio)
+    # El objetivo −15 % es solo marítimo: el aéreo 2025 no es comparable (casi sin fin de producción real, se mide
+    # desde el packeo, y muestras / repuestos recién se marcan desde oct-2025). Gobernanza lo sacó de su tabla.
+    titulo = f"Time to market · objetivo −{fmt.fmt_pct(settings.REDUCCION_OBJETIVO)} vs {t.year - 1}"
+    if medio == "Aéreo":
+        section(f"{titulo} · aéreo",
+                f"El aéreo no tiene objetivo contra {t.year - 1}: ese año casi ningún envío aéreo tiene el fin de "
+                "producción real cargado (el tiempo sale del packeo) y muestras y repuestos recién se marcan desde "
+                f"octubre {t.year - 1}, así que la base no es comparable. Las medianas de {t.year} están en la tabla "
+                "de arriba; el aéreo se controla contra su SLA en «Aéreo · punta a punta».")
+        return
+    sel, nombre = productos.seleccion(du, grupo, "Marítimo")
     sub_g = sel[sel[grupo].fillna(False).astype(bool)] if grupo in sel else sel
     res = objetivo.vs_anio_anterior(productos.por_envio(sub_g), t, "etd", "tiempo")
-    section(f"Time to market · objetivo −{fmt.fmt_pct(settings.REDUCCION_OBJETIVO)} vs {t.year - 1} · {nombre}",
-            "Mismas reglas que el indicador oficial (cada línea de SO, «Tiempo de consolidación» de Embarques "
+    section(f"{titulo} · {nombre}",
+            "Solo marítimo (FCL). "
+            + ("Con «Todos» elegido, el objetivo igual se mide solo sobre las SO marítimas: el aéreo "
+               f"{t.year - 1} no es comparable y no tiene objetivo. " if medio == "todos" else "")
+            + "Mismas reglas que el indicador oficial (cada línea de SO, «Tiempo de consolidación» de Embarques "
             f"Historicos), contra el mismo mes de {t.year - 1}. «Total · mono + consolidado sin separar» es el indicador "
             "oficial (incluye las SO sin dato de monoproveedor); mono y consolidado son una apertura extra del "
             f"dashboard. La tarjeta «Total ponderado» pondera mono y consolidado por el volumen de {t.year}.")
     with guard("Objetivo −15 %"):
-        solo_total = medio == "Aéreo"                 # en aéreo no se separa mono / consolidado
-        sla_view.objetivo_kpis(res, "SO", solo_total)
-        sla_view.objetivo_matrix(res, t, solo_total)
+        sla_view.objetivo_kpis(res, "SO", False)
+        sla_view.objetivo_matrix(res, t, False)
 
     with guard("Descarga time to market"):
         ini = pd.Timestamp(filters.start) if filters.start else pd.Timestamp(t.year, 1, 1)

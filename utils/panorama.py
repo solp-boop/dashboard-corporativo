@@ -140,12 +140,13 @@ def punta_maritimo(z: pd.DataFrame, z_all: pd.DataFrame, t: pd.Timestamp) -> Ind
 
 
 def time_to_market(res: dict) -> Indicador:
-    """res = utils.objetivo.vs_anio_anterior(...) de todas las SO: reducción ponderada mono + conso."""
+    """res = utils.objetivo.vs_anio_anterior(...) de las SO marítimas: reducción ponderada mono + conso."""
     obj = settings.REDUCCION_OBJETIVO
     y = res["anio"]
-    ayuda = ("Mediana de días de consolidación por línea de SO, con las reglas del indicador oficial (marítimas y "
-             f"aéreas, sin muestras, repuestos, DJI Baynal ni RC Online), monoproveedor y consolidado contra el mismo mes de {y - 1}. El total pondera las dos por el "
-             f"volumen de {y}. Objetivo: bajar un {fmt.fmt_pct(obj)}.")
+    ayuda = ("Mediana de días de consolidación por línea de SO, con las reglas del indicador oficial (solo "
+             f"marítimas, sin muestras, repuestos, DJI Baynal ni RC Online), monoproveedor y consolidado contra el mismo mes de {y - 1}. El total pondera las dos por el "
+             f"volumen de {y}. Objetivo: bajar un {fmt.fmt_pct(obj)}. El objetivo se mide solo en marítimo: el aéreo "
+             f"{y - 1} no es comparable (sin fin de producción real; muestras y repuestos sin marcar hasta octubre).")
     t = res["total"]
     if t["var"] != t["var"]:
         return Indicador("Time to market", "—", ayuda=ayuda, destino="sla?vista=ttm")

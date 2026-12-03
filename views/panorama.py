@@ -75,7 +75,8 @@ def _tiempos(bundle, filters, t) -> list[pan.Indicador]:
         du = memo(bundle, ("ttm_universo", t), lambda: productos.base_universo(
             bundle.get("emb_hist"), t, bundle.get("aereos"), bundle.get("planif"), bundle.get("historicas")))
         from utils import objetivo
-        out.append(pan.time_to_market(objetivo.vs_anio_anterior(productos.por_envio(du), t, "etd", "tiempo")))
+        mar = du[du["medio"] == "Marítimo"] if "medio" in du else du     # objetivo −15 %: solo marítimo
+        out.append(pan.time_to_market(objetivo.vs_anio_anterior(productos.por_envio(mar), t, "etd", "tiempo")))
     return out
 
 
